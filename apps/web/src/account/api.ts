@@ -1,0 +1,27 @@
+import axios from 'axios'
+
+const baseURL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '')
+const api = axios.create({ baseURL: `${baseURL}/api/v1`, timeout: 12000 })
+
+export function callApi<T>(token: string, method: 'GET' | 'POST' | 'PUT', url: string, data?: unknown, signal?: AbortSignal) {
+  return api.request<T>({ method, url, data, signal, headers: { Authorization: `Bearer ${token}` } })
+}
+
+export function httpStatus(error: unknown) {
+  return axios.isAxiosError(error) ? error.response?.status : undefined
+}
+
+export type Account = {
+  id: string
+  role: 'student' | 'counsellor' | 'administrator' | 'researcher'
+}
+
+export type Consent = {
+  policy_version: string
+  student_assent: boolean
+  guardian_authorisation: boolean
+  research_preference: boolean
+}
+
+export type Mark = { subject: string; marks: string; maximum_marks: string }
+export type Profile = { grade: number; board: string; stream: string | null; interests: string[]; marks: Mark[] }

@@ -1,0 +1,198 @@
+﻿# CareerNova
+
+CareerNova is an explainable career guidance project for students in Classes
+9–12 in India. The local React frontend reports the API and PostgreSQL
+connection state. Phase 2 adds Supabase accounts, profile permissions,
+and student profiles backed by PostgreSQL.
+
+## Monorepo layout
+
+| Path | Purpose |
+| --- | --- |
+| `apps/web/` | React, TypeScript, Vite, connection status, and account and profile pages |
+| `apps/api/` | FastAPI, Supabase JWT verification, SQLAlchemy, Alembic, and API tests |
+| `scripts/db/` | Local PostgreSQL initialization |
+| `docker-compose.yml` | PostgreSQL 17, pgvector, and a persistent local volume |
+| `data/seed/`, `data/instruments/` | Planned career seed data and versioned assessment definitions |
+| `research/experiments/`, `research/metrics/`, `research/notebooks/`, `research/protocols/` | Planned reproducible research workflows |
+| `docs/` | Planned architecture, API, database, and privacy documentation |
+
+The frontend and API run on Windows during development. Compose runs only the
+database, bound to loopback. The API checks pgvector by casting a value to
+the vector type. It returns HTTP 503 when that check fails, so the UI can
+distinguish an API response from a failed connection. In later phases, the
+deterministic recommendation engine will rank careers, RAG will retrieve
+verified evidence, and the LLM will explain the rankings.
+
+## Windows PowerShell setup
+
+Install Python 3.12 or newer, Node.js 22.12 or newer (an LTS release is
+recommended), and Docker Desktop with Linux containers and Compose v2.
+Start Docker Desktop before running Compose. A Supabase project is required
+for sign-in. The status page works with the Supabase settings left blank.
+
+1. From the project root, prepare the local configuration and start the database.
+
+   ```powershell
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+   if (-not (Test-Path apps/api/.env)) { Copy-Item apps/api/.env.example apps/api/.env }
+   if (-not (Test-Path apps/web/.env)) { Copy-Item apps/web/.env.example apps/web/.env }
+   docker compose up -d --wait
+   ```
+
+   The example password is for local development. If you change the database
+   credentials or port, update both the root `.env` and the API's
+   `DATABASE_URL`. URL-encode special characters in the URL credentials.
+   PostgreSQL runs the initialization SQL when creating an empty data volume.
+
+2. In Supabase Auth, enable email/password sign-in and email confirmation,
+   and use an active asymmetric signing key (ES256 or RS256). Set the Site
+   URL to `http://localhost:5173` for local development and allow both exact
+   redirect URLs, `http://localhost:5173/account` and
+   `http://localhost:5173/account/recovery`. Open email links in the browser
+   that initiated the request so the PKCE exchange has the original verifier.
+
+   Set `SUPABASE_URL` in `apps/api/.env` and `VITE_SUPABASE_URL` in
+   `apps/web/.env` to the same HTTPS project origin. Set
+   `VITE_SUPABASE_PUBLISHABLE_KEY` to the project's `sb_publishable_…` key.
+   Keep secret keys and service-role keys out of `VITE_*` variables.
+   [Supabase signing keys](https://supabase.com/docs/guides/auth/signing-keys)
+
+3. In an API terminal opened at the project root, run:
+
+   ```powershell
+   Set-Location apps/api
+   if (-not (Test-Path .venv/Scripts/python.exe)) { py -3.12 -m venv .venv }
+   .\.venv\Scripts\python.exe -m ensurepip --upgrade
+   .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+   .\.venv\Scripts\python.exe -m alembic upgrade head
+   .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+   ```
+
+   Use the corresponding launcher selector for a newer Python installation.
+   Calling the virtual environment's executable avoids script activation.
+   If the environment was created with uv, you can use
+   `uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt`
+   in place of the two pip setup commands.
+
+4. In a web terminal opened at the project root, run:
+
+   ```powershell
+   Set-Location apps/web
+   npm.cmd ci
+   npm.cmd run dev
+   ```
+
+   Open <http://localhost:5173>. The API docs are at
+   <http://localhost:8000/docs>. If you change the browser origin, set
+   `WEB_ORIGIN` to that exact origin in `apps/api/.env`. If you change the
+   API address, set `VITE_API_URL` and restart Vite.
+
+## Accounts and student profiles
+
+Open `http://localhost:5173/account` to register, sign in, reset a password,
+or manage a profile. Every new account starts as a student. Supabase owns
+the login credentials and email address. CareerNova stores the Supabase
+user UUID and its own role. The API verifies the signature, project issuer,
+audience, expiry, and user session claims against the project JWKS. Existing
+access tokens can remain valid until expiry after browser sign-out.
+
+| Route | Access |
+| --- | --- |
+| `POST /api/v1/me` | Initialises the caller's local account |
+| `GET /api/v1/me` | Reads the caller's account |
+| `GET, POST /api/v1/me/consent` | Reads or records the student's assent and research preference |
+| `GET, PUT /api/v1/me/profile` | Reads or replaces the caller's profile after permissions are recorded |
+| `GET /api/v1/counsellor/access` | Counsellor role check |
+| `GET /api/v1/admin/access` | Administrator role check |
+| `POST /api/v1/admin/students/{student_id}/guardian-consent` | Records or withdraws verified guardian authorisation |
+
+The web app sends the current Supabase access token as a bearer token.
+Use a short-lived access token from the test user's Supabase session to try
+these routes in the local API docs. After a trusted operator verifies a
+staff member's identity and they sign in once, the operator can assign
+the role using the local database shell. Use the exact account UUID and
+confirm that one row was updated.
+
+```powershell
+docker compose exec db psql -U careernova -d careernova
+```
+
+```sql
+UPDATE users SET role = 'administrator' WHERE id = '<verified staff UUID>';
+-- Use 'counsellor' or 'researcher' for those roles.
+```
+
+Phase 2 requires guardian authorisation for every student profile without
+collecting dates of birth. An administrator must verify guardian permission
+outside CareerNova and then use the protected guardian-consent endpoint with
+`{"granted":true}`. The student records assent in the account page and can
+refresh permissions after the administrator records authorisation. Research
+preference is separate and records interest in being contacted for a future
+study. Actual research enrolment requires its own consent process.
+
+Withdrawing assent or guardian authorisation blocks profile reads and writes.
+It preserves consent history and stored profile data for operator-managed
+retention or deletion. Before collecting real student data, define and
+communicate the programme's retention period and deletion contact. For
+verified deletion requests, a trusted operator should disable the Supabase
+account and revoke its sessions, wait for issued access tokens to expire,
+then delete the local user row. Profile, marks and subject consent history
+cascade from that row. Apply the programme's retention policy to backups as
+well. Keep database credentials server-side and use the migration owner for
+the current API connection. PostgreSQL row-level security blocks direct
+reads and writes by browser-facing roles without a policy.
+
+## Verification
+
+```powershell
+# From apps/api
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m alembic upgrade head --sql
+
+# From apps/web
+npm.cmd test
+npm.cmd run build
+
+# From the project root with the API and database running
+curl.exe -i http://localhost:8000/api/v1/health
+docker compose exec db psql -U careernova -d careernova -c "SELECT '[1,2,3]'::vector"
+```
+
+A ready database returns HTTP 200 with
+`{"status":"ok","database":"ready"}`. An unavailable database or missing
+pgvector extension returns HTTP 503 with
+`{"status":"degraded","database":"unavailable"}`. Tests use a temporary
+SQLite database and local signed test tokens with a mocked JWKS response.
+Stop the dev servers with
+Ctrl+C and run `docker compose down` from the root to stop the database
+while keeping its volume.
+
+## RIASEC interest assessment
+
+From `apps/api`, apply `alembic upgrade head` using the virtual environment,
+then restart the API. From the **Account** page, students can open the
+**RIASEC interest explorer** once they have recorded assent and an administrator
+has recorded guardian authorisation. Ratings save individually and resume
+from the first unanswered question. Submission freezes the answers and
+stores the six raw totals and normalized scores with the scoring version.
+
+Each activity takes a rating from 1 (strongly dislike) to 5 (strongly like).
+For each dimension the raw total is the sum of ratings. The displayed
+0–100 score is `25 × (mean rating − 1)`, rounded to two decimal places.
+These are preference scores to support exploration.
+
+`careernova-demo-1` contains 18 demonstration activities, three per dimension.
+Six prompts adapt public-domain items from the IPIP Oregon Vocational
+Interest Scales (Pozzebon, Visser, Ashton, Lee and Goldberg, 2010). The
+remaining twelve were written for CareerNova. This combined item bank,
+RIASEC mapping, and scoring have not undergone psychometric validation.
+See the [IPIP public-domain statement](https://www.ipip.ori.org/) and
+[ORVIS item source](https://ipip.ori.org/newORVISKey.htm).
+
+Questions are seeded by migration. Publish content changes as a new
+instrument version with a higher release number and new question IDs.
+Existing drafts resume on their pinned version and results remain stored
+against the version used to complete the assessment. CareerNova allows one
+attempt per student per instrument version. Student deletion also removes
+their RIASEC attempts, ratings, and scores.
