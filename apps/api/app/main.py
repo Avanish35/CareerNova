@@ -12,6 +12,8 @@ from .auth import SupabaseVerifier
 from .config import Settings
 from .profile_routes import router as profile_router
 from .riasec_routes import router as riasec_router
+from .academic_routes import router as academic_router
+from .assessment_routes import router as assessment_router
 
 
 class Health(BaseModel):
@@ -38,10 +40,12 @@ def create_app(settings: Settings, probe: Callable[[], None] | None = None) -> F
     app.state.verifier = SupabaseVerifier(settings.supabase_url) if settings.supabase_url else None
     app.include_router(profile_router)
     app.include_router(riasec_router)
+    app.include_router(assessment_router)
+    app.include_router(academic_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.web_origin],
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
 

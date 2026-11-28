@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from .auth import authenticated_subject
+from .feature_service import refresh_features
 from .models import AcademicRecord, ConsentRecord, StudentProfile, User
 from .profile_schemas import Account, ConsentStatus, GuardianConsent, ProfileInput, ProfileOutput, StudentConsent
 
@@ -151,6 +152,7 @@ def save_profile(payload: ProfileInput, subject: Subject, database: Database) ->
         for record in sorted(payload.marks, key=lambda record: record.subject.casefold())
     ]
     result = ProfileOutput.model_validate(profile, from_attributes=True)
+    refresh_features(database, subject)
     database.commit()
     return result
 

@@ -196,3 +196,103 @@ Existing drafts resume on their pinned version and results remain stored
 against the version used to complete the assessment. CareerNova allows one
 attempt per student per instrument version. Student deletion also removes
 their RIASEC attempts, ratings, and scores.
+
+## Phase 4 student tools
+
+From the signed-in student account, open **All assessments**, **Academic
+performance**, or **Feature profile**. Student assent and administrator-recorded
+guardian authorisation protect each page's data. Phase 3 supplies the RIASEC
+values through its existing endpoints and stored results.
+
+The three new assessments use original demonstration activities. The
+personality questionnaire is a four-axis preference exercise and contains
+no proprietary MBTI items. The emotional skills questionnaire follows a
+five-domain self-report model covering awareness, regulation, empathy,
+social skills, and emotional understanding. These exercises have no
+clinical, normative, or career-predictive interpretation.
+
+| Dimension | Scoring |
+| --- | --- |
+| RIASEC | Existing 0–100 dimension scores divided by 100 |
+| Personality | Rate 1–5; reverse opposite-pole items with `6 − rating`. Normalize each sum with `(sum − n) / (4 × n)`. Higher values indicate the Extraversion, Intuition, Thinking or Judging pole. |
+| Cognitive aptitude | Correct answers divided by the number of items in each category. Standard is untimed. Challenge allows 10 minutes from start, including time away from the page. After expiry, saved answers can be submitted and unanswered items count as incorrect. |
+| Emotional skills | Rate 1–5; reverse negatively keyed items with `6 − rating`. Normalize each domain sum with `(sum − n) / (4 × n)`. |
+| Academics | Divide the recorded marks or numeric grade points by the supplied maximum, per subject. Subject names are student-entered and case-insensitively unique. Letter-only grades require a numeric value and maximum from the board's own conversion. |
+
+Publish revisions and difficulty or deadline changes as new immutable
+definitions. Drafts use their original question and scoring configuration.
+Phase 4 assessments can be retaken, and the feature service uses the latest
+completed attempt per dimension. Aptitude source metadata includes the
+difficulty. Standard and Challenge scores have no cross-form equating.
+
+### Feature response
+
+```json
+{
+  "student_id": "<uuid>",
+  "version": "student-features-v1",
+  "generated_at": "<UTC timestamp>",
+  "features": {
+    "riasec": null,
+    "personality": null,
+    "aptitude": null,
+    "emotional_intelligence": null,
+    "academics": { "mathematics": 0.92 }
+  },
+  "raw": {
+    "academics": { "mathematics": { "subject": "Mathematics", "marks": "46.00", "maximum_marks": "50.00" } }
+  },
+  "sources": { "academics": { "version": "marks-ratio-v1", "grade": 10, "board": "Example Board" } },
+  "missing": ["riasec", "personality", "aptitude", "emotional_intelligence"]
+}
+```
+
+The numbers above are illustrative. Present groups contain normalized
+values from 0 to 1. Assessment source metadata includes instrument and
+scoring versions and an attempt ID. Raw assessments retain the keyed sums
+and ranges. The snapshot refreshes when an assessment is submitted or
+academic data changes. An existing student's first feature read builds
+the snapshot from their saved records, including pre-Phase-4 RIASEC scores.
+
+### Phase 4 API
+
+All routes are under `/api/v1` and scoped to the authenticated student.
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /assessments` | Lists the Phase 4 forms and the student's resume/result links. RIASEC continues under `/riasec`. |
+| `GET /assessments/{assessment_id}` | Reads the versioned questions and choices. |
+| `POST /attempts` | Starts or resumes a draft with `{"assessment_id":"<uuid>"}`. |
+| `GET /attempts/{attempt_id}` | Reads saved choices and the original version. |
+| `PATCH /attempts/{attempt_id}/answers` | Saves choices, for example `{"answers":{"q01":3}}`. Option numbers start at 1. |
+| `POST /attempts/{attempt_id}/submit` | Scores and freezes the attempt. Repeating submission returns the saved result. |
+| `GET /attempts/{attempt_id}/results` | Reads completed scores and provenance. |
+| `GET /academics` | Reads class, board, and normalized subject records. |
+| `PATCH /academics` | Saves class and board with `{"grade":10,"board":"CBSE"}`. |
+| `POST /academics` | Adds a subject with `subject`, `marks`, and `maximum_marks`. |
+| `PATCH /academics/{record_id}` | Replaces the subject and its marks. |
+| `DELETE /academics/{record_id}` | Removes the subject. |
+| `GET /students/me/features` | Reads the saved five-dimensional snapshot with raw data and versions. |
+
+### Upgrade an existing Windows checkout
+
+Start Docker Desktop and run `docker compose up -d --wait` from the
+repository root. Then run the following in the API terminal:
+
+```powershell
+Set-Location apps/api
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+From another terminal at the repository root:
+
+```powershell
+Set-Location apps/web
+npm.cmd ci
+npm.cmd run dev
+```
+
+Use the existing Supabase environment configuration. The migration adds
+the new tables and demonstration banks while retaining existing student and
+RIASEC records.

@@ -12,9 +12,7 @@ createRoot(document.getElementById('root')!).render(
       <Suspense fallback={<p className="p-6" role="status">Loading…</p>}>
         <Routes>
           <Route path="/" element={<App />} />
-          <Route path="/account" element={<AccountPage />} />
-          <Route path="/account/riasec" element={<AccountPage />} />
-          <Route path="/account/recovery" element={<AccountPage />} />
+          <Route path="/account/*" element={<AccountPage />} />
           <Route path="*" element={<p className="p-6">Page not found. <a href="/">Return to CareerNova</a></p>} />
         </Routes>
       </Suspense>

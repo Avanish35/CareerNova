@@ -3,7 +3,7 @@ from sqlalchemy import create_engine, pool
 
 from app.config import Settings
 from app.models import Base
-from app import riasec_models  # noqa: F401 - register assessment tables for autogeneration
+from app import assessment_models, riasec_models  # noqa: F401 - register assessment tables for autogeneration
 
 url = Settings().database_url
 

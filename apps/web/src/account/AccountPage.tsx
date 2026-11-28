@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { Link, useLocation } from 'react-router-dom'
@@ -7,6 +7,8 @@ import type { Account } from './api'
 import StudentProfile, { button, field } from './StudentProfile'
 import { supabase } from './supabase'
 import RiasecAssessment from '../riasec/RiasecAssessment'
+
+const Phase4Pages = lazy(() => import('../phase4/Phase4Pages'))
 
 type Mode = 'sign-in' | 'register' | 'reset'
 
@@ -17,7 +19,9 @@ const action: Record<Mode, string> = {
 }
 
 function SignedIn({ session }: { session: Session }) {
-  const assessmentPage = useLocation().pathname === '/account/riasec'
+  const pathname = useLocation().pathname.replace(/\/$/, '')
+  const assessmentPage = pathname === '/account/riasec'
+  const modulePage = pathname !== '/account' && !assessmentPage
   const [account, setAccount] = useState<Account>()
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
@@ -51,12 +55,19 @@ function SignedIn({ session }: { session: Session }) {
       </div>
       {account.role === 'student' && (assessmentPage
         ? <RiasecAssessment token={session.access_token} />
-        : <>
-          <Link className="font-semibold text-teal-800 underline" to="/account/riasec">RIASEC interest explorer</Link>
+        : modulePage ? <Suspense fallback={<p role="status">Loading student tools…</p>}>
+          <Phase4Pages token={session.access_token} />
+        </Suspense> : <>
+          <nav aria-label="Student tools" className="flex flex-wrap gap-4 font-semibold text-teal-800 underline">
+            <Link to="/account/riasec">RIASEC interest explorer</Link>
+            <Link to="/account/assessments">All assessments</Link>
+            <Link to="/account/academics">Academic performance</Link>
+            <Link to="/account/features">Feature profile</Link>
+          </nav>
           <StudentProfile token={session.access_token} />
         </>)}
-      {assessmentPage && account.role !== 'student' && (
-        <p>RIASEC assessments are available to student accounts.</p>
+      {(assessmentPage || modulePage) && account.role !== 'student' && (
+        <p>These tools are available to student accounts.</p>
       )}
     </div>
   )

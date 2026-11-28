@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from .feature_service import refresh_features
 
 from .profile_routes import Database, Subject, no_store, require_profile_consent, require_user
 from .profile_schemas import RequestModel
@@ -157,6 +158,7 @@ def submit_attempt(attempt_id: UUID, subject: Subject, database: Database) -> As
         attempt.scores = score_riasec({question.id: question.dimension for question in questions}, ratings)
         attempt.scoring_version = SCORING_VERSION
         attempt.completed_at = datetime.now(timezone.utc)
+        refresh_features(database, subject)
     result = snapshot(database, database.get(Instrument, attempt.instrument_id), questions, attempt)
     database.commit()
     return result
