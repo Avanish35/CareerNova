@@ -1,7 +1,7 @@
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     )
     web_origin: str = "http://localhost:5173"
     supabase_url: str = ""
+    openai_api_key: SecretStr | None = None
+    rag_explanation_model: str = Field(default="gpt-4.1-mini", min_length=1, max_length=100)
+    rag_minimum_similarity: float = Field(default=0.25, ge=0, le=1)
 
     @field_validator("supabase_url")
     @classmethod

@@ -5,3 +5,5 @@ psycopg[binary]>=3.2,<4
 pydantic-settings>=2.8,<3
 alembic>=1.15,<2
 PyJWT[crypto]>=2.10,<3
+openai>=1.80,<3
+pgvector>=0.4,<1

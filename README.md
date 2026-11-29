@@ -339,3 +339,70 @@ inputs and result explanations. A later profile update does not rescore an
 old run. Publish changed career targets as a new catalogue version. Use
 the [local API docs](http://localhost:8000/docs) to try a run after applying
 `alembic upgrade head` and restarting FastAPI.
+
+## Career evidence and RAG reports
+
+Install the updated API requirements, apply migration `0005_rag`, and
+restart the API. In Windows PowerShell, from the project root:
+
+```powershell
+Set-Location apps/api
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Set `OPENAI_API_KEY` in the ignored `apps/api/.env` before making
+non-mocked embedding or explanation requests. Keep this key server-side.
+`RAG_EXPLANATION_MODEL` defaults to `gpt-4.1-mini` and must support
+structured Responses API output. Retrieval uses
+`text-embedding-3-small` with 1,536 dimensions.
+[OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+
+### Ingest evidence
+
+1. As a CareerNova administrator, call `GET /api/v1/admin/rag/careers`
+   to get the career profile UUID.
+2. Review a public source, check that you can reuse its text, and extract
+   the relevant plain text. The ingestion endpoint accepts text provided by
+   the administrator.
+3. Send that text to `POST /api/v1/admin/rag/documents` along with
+   `career_profile_id`, `title`, `publisher`, `source_url`, `revision`,
+   `verified_on`, and optional `published_on` (ISO dates). Use a public
+   HTTPS URL. Keep personally identifying data out of source text.
+
+Verification dates are administrator attestations. Ingestion normalizes
+whitespace, hashes the retained text, splits it into overlapping chunks
+of up to 1,400 characters, and writes the revision and embeddings together.
+Submitting identical metadata and content for an existing revision returns
+its original ID. Submit a new integer revision when content or metadata
+changes. Retrieval considers the highest revision of each source per career.
+The migration starts with an empty evidence library.
+
+### Generate and retrieve a report
+
+- `POST /api/v1/recommendations/runs/{run_id}/reports` generates and saves
+  a report for a recommendation run the student already owns.
+- `GET /api/v1/recommendations/runs/{run_id}/reports/{report_id}` retrieves
+  that saved report without a new model call.
+
+PostgreSQL uses exact pgvector cosine distance inside each saved career
+profile. The query deduplicates excerpts and supplies up to four per career,
+using `RAG_MINIMUM_SIMILARITY` (default `0.25`). The server explains the match
+using the saved dimension contributions. OpenAI receives only catalogue
+career labels and curated excerpts, and its structured response can select
+citation IDs and topic labels. CareerNova checks citation scope and renders
+the actual stored excerpts and source metadata. Excerpt verification checks
+provenance and scope. Administrator review still matters for source accuracy
+and interpretation.
+
+Each career is marked `grounded`, `insufficient_evidence`, or
+`review_required`. Insufficient evidence leaves the saved ranking
+explanation available without sources. Cross-career and invented citations
+are omitted and marked for review. The report preserves the deterministic
+order, rank, compatibility, and coverage and stores model and prompt
+versions with the retrieved evidence. Student ownership and consent
+are checked before generation and again before saving.
+
+Run the mocked test suite with `python -m pytest -q` from `apps/api`
+using the API virtual environment.

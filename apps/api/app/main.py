@@ -15,6 +15,7 @@ from .riasec_routes import router as riasec_router
 from .academic_routes import router as academic_router
 from .assessment_routes import router as assessment_router
 from .recommendation_routes import router as recommendation_router
+from .rag_routes import router as rag_router
 
 
 class Health(BaseModel):
@@ -39,11 +40,13 @@ def create_app(settings: Settings, probe: Callable[[], None] | None = None) -> F
 
     app = FastAPI(title="CareerNova API", version="0.2.0", lifespan=lifespan)
     app.state.verifier = SupabaseVerifier(settings.supabase_url) if settings.supabase_url else None
+    app.state.settings = settings
     app.include_router(profile_router)
     app.include_router(riasec_router)
     app.include_router(assessment_router)
     app.include_router(academic_router)
     app.include_router(recommendation_router)
+    app.include_router(rag_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.web_origin],
