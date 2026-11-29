@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field, HttpUrl, StringConstraints, field_validat
 from ...profile_schemas import RequestModel
 
 Label = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
-Topic = Literal["career_overview", "education", "skills", "next_step"]
+Topic = Literal["career_overview", "education", "skills", "next_step", "stream", "degree", "entrance_exam"]
+Stage = Literal["now", "this_term", "before_applying"]
+Action = Literal["practice", "reflect", "review_stream", "review_degree", "verify_exam"]
 
 
 class DocumentInput(RequestModel):
@@ -61,6 +63,13 @@ class CitationChoice(RequestModel):
 class CareerChoices(RequestModel):
     career_id: str
     citations: list[CitationChoice]
+    roadmap: list["ActionChoice"]
+
+
+class ActionChoice(RequestModel):
+    stage: Stage
+    action: Action
+    citation_id: str | None
 
 
 class ModelChoices(RequestModel):
@@ -77,6 +86,20 @@ class MatchFactor(BaseModel):
     contribution: float
 
 
+class ProfileObservation(BaseModel):
+    dimension: str
+    feature: str
+    student_value: float
+    demonstration_target: float
+
+
+class RoadmapStep(BaseModel):
+    stage: Stage
+    action: Action
+    description: str
+    citation_id: str | None
+
+
 class CareerExplanation(BaseModel):
     career_id: str
     title: str
@@ -87,17 +110,26 @@ class CareerExplanation(BaseModel):
     match_factors: list[MatchFactor]
     status: Literal["grounded", "insufficient_evidence", "review_required"]
     citations: list[Citation]
+    school_class: int | None = None
+    suitability: str | None = None
+    strengths: list[ProfileObservation] = Field(default_factory=list)
+    skill_gaps: list[ProfileObservation] = Field(default_factory=list)
+    roadmap: list[RoadmapStep] = Field(default_factory=list)
+    uncertainties: list[str] = Field(default_factory=list)
 
 
-class Report(BaseModel):
+class ReportSummary(BaseModel):
     id: UUID
     run_id: UUID
     created_at: datetime
+    prompt_version: str
+    explanation_model: str | None
+
+
+class Report(ReportSummary):
     algorithm_version: str
     catalogue_version: str
-    prompt_version: str
     embedding_model: str
     embedding_dimensions: int
     minimum_similarity: float
-    explanation_model: str | None
     careers: list[CareerExplanation]

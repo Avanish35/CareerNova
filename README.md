@@ -383,18 +383,35 @@ The migration starts with an empty evidence library.
 
 - `POST /api/v1/recommendations/runs/{run_id}/reports` generates and saves
   a report for a recommendation run the student already owns.
+- `GET /api/v1/recommendations/runs/{run_id}/reports` lists the saved reports
+  for that run.
 - `GET /api/v1/recommendations/runs/{run_id}/reports/{report_id}` retrieves
   that saved report without a new model call.
 
 PostgreSQL uses exact pgvector cosine distance inside each saved career
 profile. The query deduplicates excerpts and supplies up to four per career,
-using `RAG_MINIMUM_SIMILARITY` (default `0.25`). The server explains the match
-using the saved dimension contributions. OpenAI receives only catalogue
-career labels and curated excerpts, and its structured response can select
-citation IDs and topic labels. CareerNova checks citation scope and renders
-the actual stored excerpts and source metadata. Excerpt verification checks
-provenance and scope. Administrator review still matters for source accuracy
-and interpretation.
+using `RAG_MINIMUM_SIMILARITY` (default `0.25`). Open the student
+**Career matches** page at `/account/careers`, generate a ranked run, and
+choose **Generate career report**. Earlier reports remain readable.
+
+Prompt `india-student-roadmap-v2` uses the saved ranking and compatibility
+breakdowns, the class level when available, the five-dimensional normalized
+profile with aggregate academic scores, and the retrieved excerpts. Account
+identifiers, raw marks, school board names, and custom subject labels stay local.
+The OpenAI request uses a Pydantic schema and disables response storage through
+the Responses API's `store` option.
+[OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+The report explains suitability from saved scoring contributions, highlights
+strengths and practice gaps against the demonstration targets, and shows
+roadmap actions appropriate for Classes 9–12. The LLM chooses career-scoped
+citations and bounded actions. CareerNova checks topic markers in excerpts
+about streams, degrees, and entrance examinations, then renders exact
+source excerpts and vetted action text. Missing educational evidence is
+called out in the report. Citation checks enforce provenance and topic
+constraints. Administrator review still matters for source accuracy and
+interpretation, and admissions details should be checked with the official
+institution or examination authority.
 
 Each career is marked `grounded`, `insufficient_evidence`, or
 `review_required`. Insufficient evidence leaves the saved ranking
@@ -406,3 +423,48 @@ are checked before generation and again before saving.
 
 Run the mocked test suite with `python -m pytest -q` from `apps/api`
 using the API virtual environment.
+
+## Student, counsellor and administrator dashboards
+
+After installing the updated API dependencies, run `alembic upgrade head`
+and restart FastAPI. Phase 8 adds migration `0006_dashboards` and preserves
+Phase 7 report and recommendation history.
+
+- Students open **Student dashboard** from **Account**. It shows assessment
+  completion, normalized profile scores, the latest match breakdown, and
+  saved roadmaps. From a report, students can download its PDF and save or
+  update usefulness feedback.
+- Counsellors sign in to their own account. The dashboard lists only
+  students who have an active assignment and both sharing approvals.
+  Counsellors review the feature profile and save an independent suitability
+  rating and rationale per career. This screen does not show algorithmic
+  rankings.
+- Administrators use their account dashboard to publish career catalogues and
+  question-bank revisions, ingest or withdraw knowledge documents, and record
+  permission changes. The version editors use JSON templates loaded from
+  existing versions. Publish under a new version name. Drafts and historical
+  runs retain their original versions. Documents are tied to a specific
+  career profile revision. Ingest reviewed evidence for any new catalogue
+  profiles that need it. Withdrawing a revision removes it from future
+  retrieval while keeping saved report citations intact.
+
+### Counsellor sharing
+
+An administrator assigns the counsellor using the two account IDs and records
+guardian approval specifically for sharing with that counsellor. The student
+then opens **Student dashboard → Counsellor sharing** to agree. CareerNova
+also checks the existing student assent and general guardian authorisation
+each time a counsellor opens or evaluates the student record. Unassigning
+the counsellor or revoking any required permission stops future access.
+
+| Method and path under `/api/v1` | Purpose |
+| --- | --- |
+| `GET /students/me/dashboard` | Completion, feature scores, latest matches and recent reports |
+| `GET /students/me/counsellors`, `PUT /students/me/counsellors/{id}` | View assignments or update the student's sharing agreement |
+| `PUT /admin/counselling/{student_id}/{counsellor_id}` | Record an assignment and guardian sharing approval |
+| `GET /counsellor/students`, `GET /counsellor/students/{id}` | List authorized students or review one feature profile |
+| `PUT /counsellor/students/{id}/evaluation` | Save or update an independent suitability evaluation |
+| `GET, PUT /recommendations/runs/{run_id}/reports/{report_id}/feedback` | Read or save the student's report feedback |
+| `GET /recommendations/runs/{run_id}/reports/{report_id}/pdf` | Export a private report as a PDF |
+| `GET, POST /admin/catalogue`, `/admin/assessment-definitions`, `/admin/riasec-definition` | Inspect and publish catalogue and assessment versions |
+| `GET, POST /admin/rag/documents`, `POST /admin/rag/documents/{id}/withdraw` | List revisions, ingest evidence, or withdraw it from retrieval |

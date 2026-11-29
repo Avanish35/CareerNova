@@ -1,4 +1,7 @@
 import { Link, Route, Routes } from 'react-router-dom'
+import { CareerMatches, CareerRun } from '../careers/CareerPages'
+import { ReportPage } from '../careers/ReportPage'
+import StudentDashboard from '../dashboards/StudentDashboard'
 import AcademicPage from './AcademicPage'
 import { AssessmentAttempt, AssessmentCatalogue, AssessmentResults, AssessmentStart } from './AssessmentPages'
 import { label, link, Loading, Scores, useApiData } from './shared'
@@ -34,17 +37,23 @@ export default function Phase4Pages({ token }: { token: string }) {
   return <>
     <nav aria-label="Student assessments" className="flex flex-wrap gap-4">
       <Link className={link} to="/account">Account</Link>
+      <Link className={link} to="/account/dashboard">Dashboard</Link>
       <Link className={link} to="/account/assessments">Assessments</Link>
       <Link className={link} to="/account/academics">Academics</Link>
       <Link className={link} to="/account/features">Feature profile</Link>
+      <Link className={link} to="/account/careers">Career matches</Link>
     </nav>
     <Routes>
       <Route path="assessments" element={<AssessmentCatalogue token={token} />} />
+      <Route path="dashboard" element={<StudentDashboard token={token} />} />
       <Route path="assessments/definition/:id" element={<AssessmentStart token={token} />} />
       <Route path="assessments/attempt/:id" element={<AssessmentAttempt token={token} />} />
       <Route path="assessments/attempt/:id/results" element={<AssessmentResults token={token} />} />
       <Route path="academics" element={<AcademicPage token={token} />} />
       <Route path="features" element={<FeatureDashboard token={token} />} />
+      <Route path="careers" element={<CareerMatches token={token} />} />
+      <Route path="careers/:runId" element={<CareerRun token={token} />} />
+      <Route path="careers/:runId/reports/:reportId" element={<ReportPage token={token} />} />
       <Route path="*" element={<p>Page not found.</p>} />
     </Routes>
   </>

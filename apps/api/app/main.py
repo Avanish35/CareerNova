@@ -16,6 +16,8 @@ from .academic_routes import router as academic_router
 from .assessment_routes import router as assessment_router
 from .recommendation_routes import router as recommendation_router
 from .rag_routes import router as rag_router
+from .admin_routes import router as admin_router
+from .dashboard_routes import router as dashboard_router
 
 
 class Health(BaseModel):
@@ -47,6 +49,8 @@ def create_app(settings: Settings, probe: Callable[[], None] | None = None) -> F
     app.include_router(academic_router)
     app.include_router(recommendation_router)
     app.include_router(rag_router)
+    app.include_router(admin_router)
+    app.include_router(dashboard_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.web_origin],

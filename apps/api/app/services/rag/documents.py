@@ -104,11 +104,12 @@ def ingest_document(database: Session, payload: DocumentInput, provider: OpenAIP
 
 def live_sources():
     newer = aliased(CareerDocument)
-    return ~select(newer.id).where(
+    newer_exists = select(newer.id).where(
         newer.career_profile_id == CareerDocument.career_profile_id,
         newer.source_url == CareerDocument.source_url,
         newer.revision > CareerDocument.revision,
     ).exists()
+    return CareerDocument.withdrawn_at.is_(None) & ~newer_exists
 
 
 def available_careers(database: Session, profile_ids: list) -> set:

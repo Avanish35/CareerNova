@@ -9,6 +9,8 @@ import { supabase } from './supabase'
 import RiasecAssessment from '../riasec/RiasecAssessment'
 
 const Phase4Pages = lazy(() => import('../phase4/Phase4Pages'))
+const AdminDashboard = lazy(() => import('../dashboards/AdminDashboard'))
+const CounsellorDashboard = lazy(() => import('../dashboards/CounsellorDashboard'))
 
 type Mode = 'sign-in' | 'register' | 'reset'
 
@@ -59,13 +61,21 @@ function SignedIn({ session }: { session: Session }) {
           <Phase4Pages token={session.access_token} />
         </Suspense> : <>
           <nav aria-label="Student tools" className="flex flex-wrap gap-4 font-semibold text-teal-800 underline">
+            <Link to="/account/dashboard">Student dashboard</Link>
             <Link to="/account/riasec">RIASEC interest explorer</Link>
             <Link to="/account/assessments">All assessments</Link>
             <Link to="/account/academics">Academic performance</Link>
             <Link to="/account/features">Feature profile</Link>
+            <Link to="/account/careers">Career matches</Link>
           </nav>
           <StudentProfile token={session.access_token} />
         </>)}
+      {!modulePage && !assessmentPage && account.role === 'administrator' && <Suspense fallback={<p role="status">Loading administrator tools…</p>}>
+        <AdminDashboard token={session.access_token} />
+      </Suspense>}
+      {!modulePage && !assessmentPage && account.role === 'counsellor' && <Suspense fallback={<p role="status">Loading counsellor tools…</p>}>
+        <CounsellorDashboard token={session.access_token} />
+      </Suspense>}
       {(assessmentPage || modulePage) && account.role !== 'student' && (
         <p>These tools are available to student accounts.</p>
       )}
@@ -146,7 +156,7 @@ export default function AccountPage() {
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-10">
+    <main className={`mx-auto px-4 py-8 sm:px-6 ${session && !recoveryPage ? 'max-w-6xl' : 'max-w-3xl'}`}>
       <nav className="mb-5">
         <Link className="font-semibold text-teal-800 underline" to="/">CareerNova connection status</Link>
       </nav>

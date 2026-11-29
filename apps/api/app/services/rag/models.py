@@ -33,6 +33,7 @@ class CareerDocument(Base):
     embedding_model: Mapped[str] = mapped_column(String(60))
     chunker_version: Mapped[str] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class DocumentChunk(Base):

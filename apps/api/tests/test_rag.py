@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 from app import rag_routes
 from app.models import User
 from app.services.rag.documents import chunk_text, clean_text
+from app.services.rag.explanations import validated_selection
 from app.services.rag.models import CareerDocument, DocumentChunk, EMBEDDING_DIMENSIONS, ExplanationReport
 from app.services.rag.provider import InvalidModelOutput, OpenAIProvider, ProviderUnavailable
-from app.services.rag.schemas import Evidence, ModelChoices
+from app.services.rag.schemas import CareerExplanation, Evidence, ModelChoices
 from test_riasec import permit
 
 VECTOR = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
@@ -53,7 +54,34 @@ def test_openai_adapter_uses_validated_structured_output_and_vectors():
     with pytest.raises(InvalidModelOutput):
         provider.choose("{}")
     with pytest.raises(ValidationError):
-        ModelChoices.model_validate({"careers": [{"career_id": "x", "rank": 1, "citations": []}]})
+        ModelChoices.model_validate({"careers": [{"career_id": "x", "rank": 1, "citations": [], "roadmap": []}]})
+
+
+def test_roadmap_rejects_wrong_education_topic_and_unselected_sources():
+    evidence = Evidence(
+        citation_id="E1-1", document_id=uuid4(), chunk_id=uuid4(), title="Source", publisher="Publisher",
+        source_url="https://example.org", revision=1, published_on=None, verified_on="2025-01-01",
+        content_hash="hash", position=1, similarity=1, text="This source describes a degree in design.",
+    )
+    for topic, step in [
+        ("entrance_exam", []),
+        ("degree", [{"stage": "now", "action": "review_degree", "citation_id": "E2-1"}]),
+        ("degree", [{"stage": "now", "action": "verify_exam", "citation_id": "E1-1"}]),
+    ]:
+        output = ModelChoices.model_validate({"careers": [{
+            "career_id": "design", "citations": [{"citation_id": "E1-1", "topic": topic}], "roadmap": step,
+        }]})
+        assert validated_selection(output, {"design": [evidence]}) == {"design": None}
+
+
+def test_previous_report_has_safe_defaults_for_new_fields():
+    result = CareerExplanation.model_validate({
+        "career_id": "design", "title": "Design", "rank": 1, "compatibility": 0.8,
+        "coverage": 0.4, "missing_dimensions": [], "match_factors": [],
+        "status": "insufficient_evidence", "citations": [],
+    })
+    assert result.suitability is None
+    assert result.roadmap == result.strengths == result.skill_gaps == result.uncertainties == []
 
 
 def test_ingestion_explanation_and_permissions(app_client, monkeypatch):
@@ -113,7 +141,7 @@ def test_ingestion_explanation_and_permissions(app_client, monkeypatch):
     assert ingest(first, "An old excerpt.").json() == initial.json()
     assert fake.embed.call_count == 1
     assert ingest(first, "Trying to change a revision.").status_code == 409
-    new_doc = ingest(first, "The current excerpt describes a practice project.", revision=2).json()
+    new_doc = ingest(first, "The current excerpt describes a degree and a practice project.", revision=2).json()
     assert ingest(second, "A separate career has a different practice project.").status_code == 200
     assert ingest(excluded, "This text is outside the requested careers.").status_code == 200
     assert ingest(first, "Off-topic chapter.", url="https://example.org/irrelevant").status_code == 200
@@ -123,12 +151,20 @@ def test_ingestion_explanation_and_permissions(app_client, monkeypatch):
             str(user), str(run["id"]), "Private synthetic board", "An old excerpt.", "outside the requested careers",
             "Off-topic",
         ))
-        data = json.loads(context)
+        payload = json.loads(context)
+        assert payload["school_class"] == 10
+        assert payload["student_profile"]["academics"] == {"mean_normalized": 0.81, "subject_count": 1}
+        assert set(payload["student_profile"]) == {"riasec", "personality", "aptitude", "emotional_intelligence", "academics"}
+        data = payload["careers"]
         assert [row["career_id"] for row in data] == [first, second]
+        assert data[0]["rank"] == 1 and "academics" in data[0]["dimensions"]
         citation = data[0]["sources"][0]["citation_id"]
         return ModelChoices.model_validate({"careers": [
-            {"career_id": second, "citations": [{"citation_id": citation, "topic": "education"}]},
-            {"career_id": first, "citations": [{"citation_id": citation, "topic": "skills"}]},
+            {"career_id": second, "citations": [{"citation_id": citation, "topic": "education"}], "roadmap": []},
+            {"career_id": first, "citations": [{"citation_id": citation, "topic": "degree"}], "roadmap": [
+                {"stage": "before_applying", "action": "review_degree", "citation_id": citation},
+                {"stage": "now", "action": "practice", "citation_id": None},
+            ]},
         ]})
 
     fake.choose.side_effect = choose
@@ -140,9 +176,17 @@ def test_ingestion_explanation_and_permissions(app_client, monkeypatch):
     ]
     good, bad = report["careers"]
     assert good["status"] == "grounded" and good["match_factors"]
+    assert good["suitability"] and good["strengths"]
+    assert good["school_class"] == 10
+    assert [step["stage"] for step in good["roadmap"]] == ["now", "before_applying"]
+    assert good["roadmap"][1]["citation_id"] == good["citations"][0]["citation_id"]
+    assert any("entrance examinations" in value for value in good["uncertainties"])
     assert good["citations"][0]["evidence"]["document_id"] == new_doc["id"]
     assert bad["status"] == "review_required" and bad["citations"] == []
+    assert bad["roadmap"][0]["citation_id"] is None
     assert client.get(f"{endpoint}/{report['id']}", headers=owner).json() == report
+    assert client.get(endpoint, headers=owner).json()[0]["id"] == report["id"]
+    assert client.get(endpoint, headers=headers(other)).status_code == 404
     assert client.get(f"{endpoint}/{report['id']}", headers=headers(other)).status_code == 404
     assert client.get(f"{RUNS}/{run['id']}", headers=owner).json() == run
     fake.choose.side_effect = ProviderUnavailable

@@ -7,7 +7,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from .assessment_routes import student_access
+from .dashboard_models import CatalogueRelease
 from .feature_service import refresh_features
+from .models import StudentProfile
 from .profile_routes import Database, Subject, no_store
 from .profile_schemas import RequestModel
 from .recommendation_engine import (
@@ -19,6 +21,12 @@ from .recommendation_models import CareerProfile, RecommendationItem, Recommenda
 CATALOGUE_VERSION = "careernova-demo-careers-v1"
 Group = Literal["riasec", "personality", "aptitude", "emotional_intelligence", "academics"]
 Weight = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+
+
+def active_catalogue(database: Database) -> str:
+    return database.scalar(select(CatalogueRelease.version).order_by(
+        CatalogueRelease.created_at.desc(), CatalogueRelease.version.desc(),
+    ).limit(1)) or CATALOGUE_VERSION
 
 router = APIRouter(prefix="/api/v1/recommendations", dependencies=[Depends(no_store)])
 
@@ -100,7 +108,8 @@ def create_run(payload: StartRun, subject: Subject, database: Database) -> RunOu
     except ValueError:
         raise HTTPException(409, "Saved student features use an unsupported format") from None
 
-    profiles = database.scalars(select(CareerProfile).where(CareerProfile.catalogue_version == CATALOGUE_VERSION)).all()
+    catalogue = active_catalogue(database)
+    profiles = database.scalars(select(CareerProfile).where(CareerProfile.catalogue_version == catalogue)).all()
     if not profiles:
         raise HTTPException(503, "The career catalogue is unavailable")
     candidates = [Candidate(row.key, row.title, row.description, row.targets) for row in profiles]
@@ -110,10 +119,11 @@ def create_run(payload: StartRun, subject: Subject, database: Database) -> RunOu
 
     run = RecommendationRun(
         student_id=subject, algorithm_version=ALGORITHM_VERSION, weights_version=WEIGHTS_VERSION,
-        catalogue_version=CATALOGUE_VERSION, feature_version=snapshot.version, top_k=payload.top_k,
+        catalogue_version=catalogue, feature_version=snapshot.version, top_k=payload.top_k,
         weights=weights, inputs={
             "features": features, "sources": snapshot.sources, "missing_dimensions": snapshot.missing,
             "weight_overrides": payload.weights,
+            "school_class": database.scalar(select(StudentProfile.grade).where(StudentProfile.user_id == subject)),
         },
     )
     database.add(run)
