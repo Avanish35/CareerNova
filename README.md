@@ -296,3 +296,46 @@ npm.cmd run dev
 Use the existing Supabase environment configuration. The migration adds
 the new tables and demonstration banks while retaining existing student and
 RIASEC records.
+
+## Deterministic career recommendations
+
+Migration `0004_recommendations` seeds 20 **demonstration career profiles**.
+Their numeric targets are example configuration values. They have no
+validated career norms or admission criteria. Compatibility describes
+the match to these example targets and is never a probability of success.
+The engine runs locally in Python and requires no LLM, network requests,
+or API keys.
+
+The engine consumes the saved Phase 4 feature vector. It validates values
+on `[0, 1]`, canonicalizes labels and common subject aliases, and averages
+entries that resolve to the same label. RIASEC and personality compare
+preferences using `1 − abs(student − target)`. Aptitude, emotional skills
+and academics use `min(student / target, 1)` for positive targets.
+
+Default weights are RIASEC 30%, personality 10%, aptitude 30%, emotional
+skills 10%, and academics 20%. A request may override individual weights
+from 0 to 1. The merged weights are normalized to sum to 1. A zero weight
+disables the dimension.
+
+For each career, a dimension's coverage is the fraction of its target
+features that have student values. Missing features are excluded. Its
+configured weight is multiplied by that fraction, and the resulting
+weights are normalized over the available evidence. Overall coverage is
+the sum of the pre-normalization weights. A career with no weighted overlap
+is excluded. Career ranking uses compatibility rounded to six decimals,
+then coverage rounded to six decimals, then the stable career ID. A
+high score on sparse data can rank highly, so read its coverage alongside it.
+
+| Method and path | Behavior |
+| --- | --- |
+| `POST /api/v1/recommendations/runs` | Generate and save a run. Send `{}` for Top 5 or use `{"top_k":3,"weights":{"academics":0.25}}`. |
+| `GET /api/v1/recommendations/runs` | List your saved runs, newest first, with optional `limit` and `offset`. |
+| `GET /api/v1/recommendations/runs/{run_id}` | Read a saved run with its inputs, ranks, scores, coverage, and feature-level evidence. |
+
+These endpoints enforce student ownership and the existing student assent
+and guardian authorisation checks. Runs store the algorithm, weight,
+catalogue and feature versions, the resolved weights, and a snapshot of
+inputs and result explanations. A later profile update does not rescore an
+old run. Publish changed career targets as a new catalogue version. Use
+the [local API docs](http://localhost:8000/docs) to try a run after applying
+`alembic upgrade head` and restarting FastAPI.

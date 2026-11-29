@@ -14,6 +14,7 @@ from .profile_routes import router as profile_router
 from .riasec_routes import router as riasec_router
 from .academic_routes import router as academic_router
 from .assessment_routes import router as assessment_router
+from .recommendation_routes import router as recommendation_router
 
 
 class Health(BaseModel):
@@ -42,6 +43,7 @@ def create_app(settings: Settings, probe: Callable[[], None] | None = None) -> F
     app.include_router(riasec_router)
     app.include_router(assessment_router)
     app.include_router(academic_router)
+    app.include_router(recommendation_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.web_origin],
