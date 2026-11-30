@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, field_validator
@@ -18,6 +19,9 @@ class Settings(BaseSettings):
     web_origin: str = "http://localhost:5173"
     supabase_url: str = ""
     openai_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    rag_provider: Literal["openai", "gemini"] = "openai"
+    gemini_explanation_model: str = Field(default="gemini-3.1-flash-lite", pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$")
     rag_explanation_model: str = Field(default="gpt-4.1-mini", min_length=1, max_length=100)
     rag_minimum_similarity: float = Field(default=0.25, ge=0, le=1)
 

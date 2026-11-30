@@ -9,3 +9,6 @@
 *.py[cod]
 **/.uv-cache/
 **/.uv-python/
+/research/private/
+/research/results/
+**/.ipynb_checkpoints/

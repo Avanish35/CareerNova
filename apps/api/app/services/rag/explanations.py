@@ -4,7 +4,7 @@ from math import fsum
 
 from ...recommendation_engine import FEATURE_KEYS
 from ...recommendation_routes import RankedCareer
-from .provider import InvalidModelOutput, OpenAIProvider
+from .provider import InvalidModelOutput, RagProvider
 from .schemas import (
     ActionChoice, CareerChoices, CareerExplanation, Citation, Evidence, MatchFactor,
     ModelChoices, ProfileObservation, RoadmapStep,
@@ -109,7 +109,7 @@ def make_step(step: ActionChoice, school_class: int | None, practice: str) -> Ro
 
 
 def build_explanations(
-    ranked: list[RankedCareer], evidence: dict[str, list[Evidence]], provider: OpenAIProvider,
+    ranked: list[RankedCareer], evidence: dict[str, list[Evidence]], provider: RagProvider,
     features: dict, school_class: int | None,
 ) -> tuple[list[CareerExplanation], str | None]:
     selection = {}

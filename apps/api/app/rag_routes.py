@@ -14,8 +14,8 @@ from .recommendation_models import CareerProfile, RecommendationItem, Recommenda
 from .recommendation_routes import RankedCareer, active_catalogue
 from .services.rag.documents import DocumentConflict, available_careers, ingest_document, retrieve_evidence
 from .services.rag.explanations import build_explanations
-from .services.rag.models import EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, ExplanationReport
-from .services.rag.provider import PROMPT_VERSION, OpenAIProvider, ProviderUnavailable, validate_vectors
+from .services.rag.models import EMBEDDING_DIMENSIONS, ExplanationReport
+from .services.rag.provider import PROMPT_VERSION, ProviderUnavailable, RagProvider, build_provider, validate_vectors
 from .services.rag.schemas import DocumentInput, IngestedDocument, Report, ReportSummary
 from .services.report_pdf import render_report
 
@@ -29,13 +29,11 @@ class CareerSourceTarget(BaseModel):
     catalogue_version: str
 
 
-def get_provider(request: Request) -> OpenAIProvider:
-    settings = request.app.state.settings
-    key = settings.openai_api_key.get_secret_value() if settings.openai_api_key else None
-    return OpenAIProvider(key, settings.rag_explanation_model)
+def get_provider(request: Request) -> RagProvider:
+    return build_provider(request.app.state.settings)
 
 
-Provider = Annotated[OpenAIProvider, Depends(get_provider)]
+Provider = Annotated[RagProvider, Depends(get_provider)]
 
 
 def owned_run(database: Database, subject: Subject, run_id: UUID) -> RecommendationRun:
@@ -107,7 +105,7 @@ def generate_report(
     ranked = [RankedCareer.model_validate(result) for _, result in rows]
     if not ranked:
         raise HTTPException(409, "This recommendation run has no saved results")
-    known = available_careers(database, [profile_id for profile_id, _ in rows])
+    known = available_careers(database, [profile_id for profile_id, _ in rows], provider.embedding_model)
     targets = [(profile_id, item) for (profile_id, _), item in zip(rows, ranked, strict=True) if profile_id in known]
     minimum = request.app.state.settings.rag_minimum_similarity
     database.rollback()
@@ -117,9 +115,11 @@ def generate_report(
             vectors = validate_vectors(provider.embed([
                 f"{item.title}: India Classes 9 to 12, education streams, degrees, entrance examinations and skills"
                 for _, item in targets
-            ]), len(targets))
+            ], query=True), len(targets))
             for (profile_id, item), vector in zip(targets, vectors, strict=True):
-                evidence[item.career_id] = retrieve_evidence(database, profile_id, vector, item.rank, minimum)
+                evidence[item.career_id] = retrieve_evidence(
+                    database, profile_id, vector, item.rank, minimum, provider.embedding_model,
+                )
             database.rollback()
         careers, model = build_explanations(ranked, evidence, provider, features, school_class)
     except ProviderUnavailable:
@@ -128,7 +128,8 @@ def generate_report(
     # Consent can be withdrawn while an external request is in progress.
     run = owned_run(database, subject, run_id)
     report = ExplanationReport(
-        run_id=run.id, created_at=datetime.now(timezone.utc), prompt_version=PROMPT_VERSION, embedding_model=EMBEDDING_MODEL,
+        run_id=run.id, created_at=datetime.now(timezone.utc), prompt_version=PROMPT_VERSION,
+        embedding_model=provider.embedding_model,
         embedding_dimensions=EMBEDDING_DIMENSIONS, minimum_similarity=minimum, explanation_model=model,
         retrieved={career: [source.model_dump(mode="json") for source in sources] for career, sources in evidence.items()},
         careers=[career.model_dump(mode="json") for career in careers],

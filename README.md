@@ -5,6 +5,8 @@ CareerNova is an explainable career guidance project for students in Classes
 connection state. Phase 2 adds Supabase accounts, profile permissions,
 and student profiles backed by PostgreSQL.
 
+See the [Phase 9 research guide](research/README.md) for the reproducible evaluation workflow and synthetic pipeline test.
+
 ## Monorepo layout
 
 | Path | Purpose |
@@ -358,6 +360,15 @@ non-mocked embedding or explanation requests. Keep this key server-side.
 structured Responses API output. Retrieval uses
 `text-embedding-3-small` with 1,536 dimensions.
 [OpenAI embeddings guide](https://developers.openai.com/api/docs/guides/embeddings)
+
+To use Gemini instead, set `RAG_PROVIDER=gemini` and `GEMINI_API_KEY` in
+`apps/api/.env` and restart FastAPI. The explanation model defaults to
+`gemini-3.1-flash-lite` and can be set with `GEMINI_EXPLANATION_MODEL`.
+Gemini uses `gemini-embedding-001` at 1,536 dimensions. Documents indexed
+under OpenAI cannot answer Gemini queries. To migrate a source, ingest its
+text with a higher revision while Gemini is active. The newest source
+revision remains authoritative across providers. Demo testing on free
+tiers should use synthetic profiles and public source text.
 
 ### Ingest evidence
 

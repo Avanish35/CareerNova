@@ -1,8 +1,11 @@
 from math import isfinite
+from typing import Protocol
 
+import httpx
 from openai import OpenAI, OpenAIError
 from pydantic import ValidationError
 
+from ...config import Settings
 from .models import EMBEDDING_DIMENSIONS, EMBEDDING_MODEL
 from .schemas import ModelChoices
 
@@ -28,6 +31,14 @@ class InvalidModelOutput(Exception):
     pass
 
 
+class RagProvider(Protocol):
+    embedding_model: str
+    model: str
+
+    def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]: ...
+    def choose(self, context: str) -> ModelChoices: ...
+
+
 def validate_vectors(vectors: list[list[float]], count: int) -> list[list[float]]:
     if len(vectors) != count or any(
         len(vector) != EMBEDDING_DIMENSIONS
@@ -41,6 +52,8 @@ def validate_vectors(vectors: list[list[float]], count: int) -> list[list[float]
 
 
 class OpenAIProvider:
+    embedding_model = EMBEDDING_MODEL
+
     def __init__(self, api_key: str | None, model: str):
         self.api_key = api_key
         self.model = model
@@ -53,7 +66,7 @@ class OpenAIProvider:
             self.client = OpenAI(api_key=self.api_key, timeout=25, max_retries=1)
         return self.client
 
-    def embed(self, texts: list[str]) -> list[list[float]]:
+    def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]:
         vectors = []
         try:
             for start in range(0, len(texts), 48):
@@ -83,3 +96,68 @@ class OpenAIProvider:
         if response.output_parsed is None:
             raise InvalidModelOutput
         return response.output_parsed
+
+
+class GeminiProvider:
+    embedding_model = "gemini-embedding-001"
+    endpoint = "https://generativelanguage.googleapis.com/v1beta/models"
+
+    def __init__(self, api_key: str | None, model: str):
+        self.api_key = api_key
+        self.model = model
+
+    def post(self, operation: str, payload: dict) -> dict:
+        if not self.api_key:
+            raise ProviderUnavailable("Gemini is not configured")
+        try:
+            response = httpx.post(f"{self.endpoint}/{operation}", json=payload,
+                                  headers={"x-goog-api-key": self.api_key}, timeout=25)
+            response.raise_for_status()
+            data = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise ProviderUnavailable("Gemini API request failed") from None
+        if not isinstance(data, dict):
+            raise ProviderUnavailable("Gemini API returned an invalid response")
+        return data
+
+    def embed(self, texts: list[str], *, query: bool = False) -> list[list[float]]:
+        vectors = []
+        for start in range(0, len(texts), 48):
+            batch = texts[start:start + 48]
+            data = self.post(f"{self.embedding_model}:batchEmbedContents", {"requests": [
+                {"model": f"models/{self.embedding_model}", "content": {"parts": [{"text": text}]},
+                 "taskType": "RETRIEVAL_QUERY" if query else "RETRIEVAL_DOCUMENT",
+                 "outputDimensionality": EMBEDDING_DIMENSIONS}
+                for text in batch
+            ]})
+            try:
+                vectors.extend(validate_vectors([row["values"] for row in data["embeddings"]], len(batch)))
+            except (KeyError, TypeError):
+                raise ProviderUnavailable("Gemini returned invalid embeddings") from None
+        return vectors
+
+    def choose(self, context: str) -> ModelChoices:
+        data = self.post(f"{self.model}:generateContent", {
+            "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
+            "contents": [{"role": "user", "parts": [{"text": context}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json", "responseJsonSchema": ModelChoices.model_json_schema(),
+                "maxOutputTokens": 6500,
+            },
+        })
+        try:
+            candidate = data["candidates"][0]
+            if candidate["finishReason"] != "STOP":
+                raise InvalidModelOutput
+            content = "".join(part["text"] for part in candidate["content"]["parts"] if not part.get("thought"))
+            return ModelChoices.model_validate_json(content)
+        except (KeyError, IndexError, TypeError, AttributeError, ValidationError):
+            raise InvalidModelOutput from None
+
+
+def build_provider(settings: Settings) -> RagProvider:
+    if settings.rag_provider == "gemini":
+        key = settings.gemini_api_key
+        return GeminiProvider(key.get_secret_value() if key else None, settings.gemini_explanation_model)
+    key = settings.openai_api_key
+    return OpenAIProvider(key.get_secret_value() if key else None, settings.rag_explanation_model)

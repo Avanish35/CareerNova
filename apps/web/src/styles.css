@@ -5,3 +5,60 @@ body {
   color: #0f172a;
   font-family: system-ui, sans-serif;
 }
+
+.workspace-theme {
+  --color-slate-50: #f4f4e9;
+  --color-slate-100: #e9ecdc;
+  --color-slate-200: #dcded0;
+  --color-slate-300: #c7cdbd;
+  --color-slate-400: #9ca995;
+  --color-slate-600: #44564a;
+  --color-slate-700: #44564a;
+  --color-slate-800: #263f34;
+  --color-slate-950: #19362c;
+  --color-teal-100: #e3ecb2;
+  --color-teal-200: #d0dac1;
+  --color-teal-300: #e3ecb2;
+  --color-teal-600: #476344;
+  --color-teal-700: #315643;
+  --color-teal-800: #315643;
+  --color-teal-900: #19362c;
+  --color-teal-950: #19362c;
+  background: #faf8f0;
+  color: #19362c;
+}
+
+.workspace-theme h2 {
+  font-family: var(--font-serif);
+  font-size: clamp(1.75rem, 4vw, 2.55rem);
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.workspace-theme :where(section, article, li, fieldset, a).border-slate-200 {
+  background-color: #fffef9;
+  border-radius: 1rem;
+}
+
+.workspace-theme :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  max-width: 100%;
+  background-color: #fffef9;
+}
+
+.workspace-theme :where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid #476344;
+  outline-offset: 3px;
+}
+
+.workspace-theme a.underline {
+  text-underline-offset: 4px;
+}
+
+.workspace-nav a:hover {
+  background-color: #e9ecdc;
+}
+
+.workspace-nav a[aria-current="page"] {
+  background-color: #19362c;
+  color: white;
+}

@@ -2,8 +2,9 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { callApi, httpStatus } from '../account/api'
 
-export const secondary = 'rounded-lg border border-slate-400 px-4 py-2 font-semibold disabled:opacity-50'
+export const secondary = 'rounded-full border border-slate-400 px-4 py-2 font-semibold hover:bg-slate-100 disabled:opacity-50'
 export const link = 'font-semibold text-teal-800 underline'
+export const permissionsRequired = 'Student assent and guardian authorisation are required. Check your account permissions.'
 
 export const labels: Record<string, string> = {
   riasec: 'RIASEC interests', personality: 'Personality preferences',
@@ -18,7 +19,7 @@ export const percent = (ratio: number) => `${Number((ratio * 100).toFixed(1))}%`
 export function problem(error: unknown) {
   switch (httpStatus(error)) {
     case 401: return 'Your session expired. Sign in again.'
-    case 403: return 'Student assent and guardian authorisation are required. Check your account permissions.'
+    case 403: return permissionsRequired
     case 404: return 'This item could not be found.'
     case 409: return 'This action conflicts with saved records or the attempt is closed. Reload and try again.'
     case 422: return 'Check the entered values and try again.'
@@ -61,7 +62,7 @@ export function Scores({ values }: { values: Record<string, number> }) {
           <XAxis type="number" domain={[0, 100]} />
           <YAxis type="category" dataKey="name" hide />
           <Tooltip formatter={(value) => `${value}%`} />
-          <Bar dataKey="score" fill="#0f766e" isAnimationActive={false} />
+          <Bar dataKey="score" fill="#476344" radius={[0, 5, 5, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>

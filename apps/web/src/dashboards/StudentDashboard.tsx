@@ -4,7 +4,7 @@ import { callApi } from '../account/api'
 import { button } from '../account/StudentProfile'
 import { careerPath, runsPath } from '../careers/api'
 import type { Report, Match } from '../careers/api'
-import { label, link, Loading, percent, problem, Scores, useApiData } from '../phase4/shared'
+import { label, link, Loading, percent, permissionsRequired, problem, Scores, useApiData } from '../phase4/shared'
 
 type ReportLink = { id: string; run_id: string; created_at: string }
 type Access = { counsellor_id: string; guardian_approved: boolean; student_agreed: boolean }
@@ -78,12 +78,22 @@ export default function StudentDashboard({ token }: { token: string }) {
   const [selected, setSelected] = useState('riasec')
   const count = data ? Object.values(data.completion).filter(Boolean).length : 0
   const scores = data?.features.features[selected]
+  const needsPermissions = error === permissionsRequired
   return <section className="space-y-6">
-    <header className="rounded-2xl bg-teal-950 p-6 text-white sm:p-8">
+    <header className="rounded-[1.75rem] bg-teal-950 px-6 py-8 text-white sm:px-9 sm:py-10">
       <h2 className="text-2xl font-semibold sm:text-3xl">Student dashboard</h2>
-      {data && <p className="mt-2 text-teal-100">{count} of 5 profile dimensions complete</p>}
+      {data && <div className="mt-4 max-w-sm space-y-2 text-teal-100">
+        <p>{count} of 5 profile dimensions complete</p>
+        <progress className="block h-2 w-full overflow-hidden rounded-full accent-[#e3ecb2]" value={count} max={5} aria-label="Profile completion" />
+      </div>}
     </header>
-    {!data ? <Loading error={error} retry={retry} /> : <>
+    {needsPermissions ? (
+      <section aria-labelledby="dashboard-permissions" className="space-y-3 rounded-2xl border border-[#c7cdbd] bg-[#e9ecdc] p-5 sm:p-6">
+        <h3 id="dashboard-permissions" className="text-lg font-bold">Set up your profile permissions</h3>
+        <p role="alert" className="max-w-prose">Give your assent in Profile and permissions. A programme administrator records your guardian’s authorisation.</p>
+        <Link to="/account/profile" className="inline-block rounded-full bg-[#19362c] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#315643]">Open profile and permissions</Link>
+      </section>
+    ) : !data ? <Loading error={error} retry={retry} /> : <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {Object.entries(tiles).map(([key, tile]) => <Link key={key} to={tile.path}
           className="rounded-xl border border-slate-200 p-4 hover:border-teal-600 focus-visible:outline-2">
@@ -128,6 +138,6 @@ export default function StudentDashboard({ token }: { token: string }) {
       </div>
     </>}
     <Sharing token={token} />
-    <Link className={link} to="/account">Manage profile and permissions</Link>
+    {!needsPermissions && <Link className={link} to="/account/profile">Manage profile and permissions</Link>}
   </section>
 }

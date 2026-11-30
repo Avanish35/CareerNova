@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { callApi, httpStatus } from './api'
 import type { Consent, Mark, Profile } from './api'
 
-export const button = 'rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white disabled:opacity-60'
+export const button = 'rounded-full bg-teal-800 px-5 py-2.5 font-semibold text-white hover:bg-teal-900 disabled:opacity-60'
 export const field = 'w-full rounded-lg border border-slate-400 bg-white px-3 py-2'
 const secondary = 'rounded-lg border border-slate-400 px-3 py-2 text-slate-800 disabled:opacity-60'
 const blankMark: Mark = { subject: '', marks: '', maximum_marks: '' }

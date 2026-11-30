@@ -4,6 +4,7 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+import httpx
 from pydantic import ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -12,14 +13,46 @@ from app import rag_routes
 from app.models import User
 from app.services.rag.documents import chunk_text, clean_text
 from app.services.rag.explanations import validated_selection
-from app.services.rag.models import CareerDocument, DocumentChunk, EMBEDDING_DIMENSIONS, ExplanationReport
-from app.services.rag.provider import InvalidModelOutput, OpenAIProvider, ProviderUnavailable
+from app.services.rag.models import CareerDocument, DocumentChunk, EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, ExplanationReport
+from app.services.rag.provider import GeminiProvider, InvalidModelOutput, OpenAIProvider, ProviderUnavailable
 from app.services.rag.schemas import CareerExplanation, Evidence, ModelChoices
 from test_riasec import permit
 
 VECTOR = [1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 1)
 ADMIN = "/api/v1/admin/rag"
 RUNS = "/api/v1/recommendations/runs"
+
+
+def test_gemini_embeddings_and_structured_citations(monkeypatch):
+    provider = GeminiProvider("fixture-key", "fixture-model")
+    calls = []
+    choices = {"careers": [{"career_id": "fixture", "citations": [{"citation_id": "E1-1", "topic": "skills"}], "roadmap": []}]}
+
+    def post(url, *, headers, timeout, **kwargs):
+        payload = kwargs["json"]
+        calls.append((url, payload))
+        assert "fixture-key" not in url and headers["x-goog-api-key"] == "fixture-key"
+        if url.endswith("batchEmbedContents"):
+            data = {"embeddings": [{"values": VECTOR} for _ in payload["requests"]]}
+        else:
+            data = {"candidates": [{"finishReason": "STOP", "content": {"parts": [
+                {"text": "thought", "thought": True}, {"text": json.dumps(choices)},
+            ]}}]}
+        return httpx.Response(200, json=data, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", post)
+    assert provider.embed(["document"]) == [VECTOR]
+    assert provider.embed(["query"], query=True) == [VECTOR]
+    assert provider.choose("{}").model_dump() == choices
+    assert calls[0][1]["requests"][0]["taskType"] == "RETRIEVAL_DOCUMENT"
+    assert calls[1][1]["requests"][0]["taskType"] == "RETRIEVAL_QUERY"
+    assert calls[2][1]["generationConfig"]["responseMimeType"] == "application/json"
+    monkeypatch.setattr(provider, "post", lambda *args: {"candidates": []})
+    with pytest.raises(InvalidModelOutput):
+        provider.choose("{}")
+    monkeypatch.setattr(provider, "post", lambda *args: {"embeddings": [{"values": [0]}]})
+    with pytest.raises(ProviderUnavailable):
+        provider.embed(["bad shape"])
 
 
 def test_chunking_preserves_source_and_bounds():
@@ -94,12 +127,12 @@ def test_ingestion_explanation_and_permissions(app_client, monkeypatch):
     permit(client, headers, other, admin)
     owner, administrator = headers(user), headers(admin)
 
-    fake = Mock(model="mock-explanation-model")
+    fake = Mock(model="mock-explanation-model", embedding_model=EMBEDDING_MODEL)
     orthogonal = [0.0, 1.0] + [0.0] * (EMBEDDING_DIMENSIONS - 2)
-    fake.embed.side_effect = lambda texts: [orthogonal if "Off-topic" in text else VECTOR for text in texts]
+    fake.embed.side_effect = lambda texts, **kwargs: [orthogonal if "Off-topic" in text else VECTOR for text in texts]
     client.app.dependency_overrides[rag_routes.get_provider] = lambda: fake
 
-    def get_evidence(database, profile_id, vector, rank, minimum):
+    def get_evidence(database, profile_id, vector, rank, minimum, embedding_model):
         doc = database.scalar(select(CareerDocument).where(CareerDocument.career_profile_id == profile_id)
                               .order_by(CareerDocument.revision.desc()).limit(1))
         chunk = database.scalar(select(DocumentChunk).where(DocumentChunk.document_id == doc.id))

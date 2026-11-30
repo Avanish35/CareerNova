@@ -114,7 +114,7 @@ export default function RiasecAssessment({ token }: { token: string }) {
 
   return (
     <section className="space-y-5" aria-label="RIASEC assessment">
-      <Link to="/account" className="font-semibold text-teal-800 underline">Back to account and permissions</Link>
+      <Link to="/account/profile" className="font-semibold text-teal-800 underline">Back to profile and permissions</Link>
       <h2 className="text-2xl font-semibold">{assessment?.title ?? 'RIASEC interest explorer'}</h2>
       {assessment?.demonstration && <p className="rounded-lg bg-amber-50 p-3 text-amber-950">
         Demonstration assessment. These activities are for exploration and have not been validated as a psychological instrument.

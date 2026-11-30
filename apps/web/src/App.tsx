@@ -43,11 +43,11 @@ export default function App() {
   }, [attempt])
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-2xl items-center px-6 py-12">
-      <section className="w-full overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <main className="workspace-theme grid min-h-screen place-items-center px-4 py-10 sm:px-6">
+      <section className="w-full max-w-2xl overflow-hidden rounded-3xl border border-slate-200">
         <header className="bg-slate-950 px-7 py-9 text-white sm:px-10">
           <p className="mb-3 text-sm font-semibold tracking-wide text-teal-300">CareerNova</p>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Connection status</h1>
+          <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">Connection status</h1>
         </header>
         <div className="px-7 py-8 sm:px-10">
           <div role="status" className="mb-6">
@@ -57,7 +57,7 @@ export default function App() {
           <p className="mb-6 break-all rounded-lg bg-slate-100 px-3 py-2 font-mono text-sm text-slate-700">{healthUrl}</p>
           <button
             type="button"
-            className="rounded-lg bg-teal-800 px-4 py-2.5 font-semibold text-white hover:bg-teal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-800 disabled:opacity-60"
+            className="rounded-full bg-teal-800 px-5 py-2.5 font-semibold text-white hover:bg-teal-900 disabled:opacity-60"
             disabled={status === 'checking'}
             onClick={() => {
               setStatus('checking')
@@ -66,7 +66,7 @@ export default function App() {
           >
             Check again
           </button>
-          <Link className="ml-4 inline-block font-semibold text-teal-800 underline" to="/account">Account</Link>
+          <Link className="ml-4 inline-block font-semibold text-teal-800 underline" to="/">Back to home</Link>
         </div>
       </section>
     </main>

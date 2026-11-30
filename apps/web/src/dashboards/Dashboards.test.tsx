@@ -16,6 +16,18 @@ function reply(data: unknown) {
 
 afterEach(() => { cleanup(); vi.resetAllMocks() })
 
+test('a permissions-blocked student sees a direct link to profile permissions', async () => {
+  vi.mocked(httpStatus).mockReturnValue(403)
+  api.mockImplementation(async (_token, _method, path) => {
+    if (path.endsWith('/dashboard')) throw new Error('Permissions required')
+    return reply([])
+  })
+  render(<MemoryRouter><StudentDashboard token="student" /></MemoryRouter>)
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Open profile and permissions' }).getAttribute('href')).toBe('/account/profile')
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+})
+
 test('student dashboard shows saved progress and updates per-counsellor sharing', async () => {
   api.mockImplementation(async (_token, method, path) => {
     if (path.endsWith('/dashboard')) return reply({

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, aliased
 
 from ...recommendation_models import CareerProfile
 from .models import CareerDocument, DocumentChunk, EMBEDDING_MODEL
-from .provider import OpenAIProvider, validate_vectors
+from .provider import RagProvider, validate_vectors
 from .schemas import DocumentInput, Evidence, IngestedDocument
 
 CHUNKER_VERSION = "bounded-text-v1"
@@ -50,7 +50,7 @@ def chunk_text(text: str, size: int = 1400, overlap: int = 180) -> list[str]:
     return chunks
 
 
-def ingest_document(database: Session, payload: DocumentInput, provider: OpenAIProvider) -> IngestedDocument:
+def ingest_document(database: Session, payload: DocumentInput, provider: RagProvider) -> IngestedDocument:
     if payload.verified_on > date.today() or (payload.published_on and payload.published_on > payload.verified_on):
         raise ValueError("Verification must be on or after publication and cannot be in the future")
     source = clean_text(payload.text)
@@ -63,6 +63,8 @@ def ingest_document(database: Session, payload: DocumentInput, provider: OpenAIP
     )
 
     def existing_result(document: CareerDocument) -> IngestedDocument:
+        if document.embedding_model != provider.embedding_model:
+            raise DocumentConflict("This revision uses another embedding model. Ingest it with a new revision number.")
         if (document.content_hash, document.title, document.publisher, document.published_on, document.verified_on) != (
             content_hash, payload.title, payload.publisher, payload.published_on, payload.verified_on,
         ):
@@ -91,7 +93,7 @@ def ingest_document(database: Session, payload: DocumentInput, provider: OpenAIP
         career_profile_id=profile.id, title=payload.title, publisher=payload.publisher,
         source_url=url, revision=payload.revision, published_on=payload.published_on,
         verified_on=payload.verified_on, content_hash=content_hash, source_text=source,
-        embedding_model=EMBEDDING_MODEL, chunker_version=CHUNKER_VERSION,
+        embedding_model=provider.embedding_model, chunker_version=CHUNKER_VERSION,
     )
     database.add(document)
     database.flush()
@@ -112,15 +114,16 @@ def live_sources():
     return CareerDocument.withdrawn_at.is_(None) & ~newer_exists
 
 
-def available_careers(database: Session, profile_ids: list) -> set:
+def available_careers(database: Session, profile_ids: list, embedding_model: str = EMBEDDING_MODEL) -> set:
     return set(database.scalars(select(CareerDocument.career_profile_id).where(
         CareerDocument.career_profile_id.in_(profile_ids),
-        CareerDocument.embedding_model == EMBEDDING_MODEL, live_sources(),
+        CareerDocument.embedding_model == embedding_model, live_sources(),
     ).distinct()))
 
 
 def retrieve_evidence(
     database: Session, profile_id, vector: list[float], rank: int, minimum_similarity: float,
+    embedding_model: str = EMBEDDING_MODEL,
 ) -> list[Evidence]:
     distance = DocumentChunk.embedding.cosine_distance(vector)
     candidates = database.execute(
@@ -128,7 +131,7 @@ def retrieve_evidence(
                CareerDocument.publisher, CareerDocument.source_url, CareerDocument.revision, CareerDocument.published_on,
                CareerDocument.verified_on, CareerDocument.content_hash, distance.label("distance"))
         .join(CareerDocument)
-        .where(CareerDocument.career_profile_id == profile_id, CareerDocument.embedding_model == EMBEDDING_MODEL,
+        .where(CareerDocument.career_profile_id == profile_id, CareerDocument.embedding_model == embedding_model,
                live_sources(), distance <= 1 - minimum_similarity)
         .order_by(distance, CareerDocument.id, DocumentChunk.position).limit(EVIDENCE_LIMIT * 8)
     )
